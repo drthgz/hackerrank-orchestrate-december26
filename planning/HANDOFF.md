@@ -1,3 +1,11 @@
+# Current checkpoint — 2026-12-13 07:42 UTC
+
+Old scored v6 is STOPPED. User launched the corrected cumulative-budget v7 workflow. Inspect `code/runs/final-approved40-v7/state.json` and STATUS.md first. Validation completed 6/6 with zero hard failures; full v7 is now running with a $35.26 ceiling. Do not relaunch the old v6 command or edit frozen runtime/launcher source.
+
+User authorization is **$40 aggregate**, including stopped v6, new validation and replacement. Old conservative debit is $4.524416705, leaving at most $35.47 before validation. New validation cost $0.214519570; replacement cap $35.26. Maximum combined conservative debit is $39.998936275. The wrapper preserves that cap on resume. Use `python3 -B planning/run_final.py --resume` only after a stopped workflow; no new allowance is implied.
+
+All 149 core and five launcher tests pass; all 131 inputs remain unchanged. Generic v7 citation/scope/single-quote/literal-reference fixes are applied, not just staged. New full path is `code/runs/scored-reviewed-v7`. No final output or archives selected; no upload authorized. Deadline12:30UTC/06:30Central. Current native development trace still needs a completed export or honest missing-export record.
+
 # Resume handoff
 
 Start with `planning/STATUS.md`, `TASKS.md`, `EXPERIMENTS.md`, `RISKS.md`, `code/CONTRACTS.md`, and official `AGENTS.md`, `problem_statement.md`, `dataset/output_json.md`, `SUBMISSION.md`, `agent_trace_instructions.md`. Read current files rather than relying on old chat summaries. All kickoff data must stay intact; never patch a generated output row or use sample plans as runtime labels.

@@ -458,7 +458,7 @@ def verify_decision(v, src, plan, facts, cited, covered, bundle, simple):
         v.review("Request-specific tradeoffs and rationale require review")
 
 
-def signed_timing(src):
+def _slot_records(src):
     """Recognize explicit day-zero quotes. Avoid treating the rollout deadline as a test result date."""
     q = src.request["question"]
     quotes = [x["reason"] for x in src.limits.values() if "start date is day zero" in x["reason"]]
@@ -478,7 +478,7 @@ def signed_timing(src):
     slots = {}
     for quote in text.split(". "):
         if "costs $" in quote:
-            amount = re.search(r"costs \$(\d+) total", quote)
+            amount = re.search(r"(\w+) costs \$(\d+) total", quote)
             need = re.search(r"needs (\d+)", quote)
             rate = re.search(r"(\d+) per arm per day", quote)
             available = re.search(r"has (\d+)", quote)
@@ -492,9 +492,19 @@ def signed_timing(src):
         if need and rate and available:
             days = (int(need[1]) + int(rate[1]) - 1) // int(rate[1])
             settles = parse(start[0]) + timedelta(days=days + 2)
-            slots[number(amount[1]) if amount else None] = (settles <= parse(deadline[0]),
-                                                              int(need[1]) <= int(available[1]))
+            slots[number(amount[2]) if amount else None] = dict(
+                slot=amount[1] if amount else None, sample_size_per_arm=int(need[1]),
+                available_per_arm=int(available[1]), daily_capacity_per_arm=int(rate[1]),
+                delivery_days=days, review_days=2, start_date=parse(start[0]).isoformat(),
+                earliest_result_date=settles.isoformat(), result_deadline=parse(deadline[0]).isoformat(),
+                fits_deadline=settles <= parse(deadline[0]), fits_inventory=int(need[1]) <= int(available[1]))
     return slots
+
+
+def signed_timing(src):
+    slots = _slot_records(src)
+    return None if slots is None else {
+        price: (row["fits_deadline"], row["fits_inventory"]) for price, row in slots.items()}
 
 
 def quoted_test_terms(src):
@@ -537,25 +547,42 @@ def verify_test_price(v, comp, balance, quote, slots):
     if not slots:
         v.review("Check slot capacity, delivery days and reporting deadline")
         return
-    timing = slots.get(amount, slots.get(None))
-    v.check(bool(timing) and comp.get("fits_deadline") is timing[0],
+    row = slots.get(amount, slots.get(None))
+    v.check(bool(row) and comp.get("fits_deadline") is row["fits_deadline"],
             "reasoning", "Signed test price or day-zero settlement deadline disagrees")
-    if timing:
+    if row:
         if "fits_inventory" in comp:
-            v.check(comp["fits_inventory"] is timing[1], "reasoning", "Wrong enrollment capacity check")
+            v.check(comp["fits_inventory"] is row["fits_inventory"], "reasoning", "Wrong enrollment capacity check")
         if "feasible" in comp:
-            v.check(comp["feasible"] is (all(timing) and amount <= balance), "reasoning",
+            feasible = row["fits_deadline"] and row["fits_inventory"] and amount <= balance
+            v.check(comp["feasible"] is feasible, "reasoning",
                     "Overall feasibility inconsistent with timing, inventory or balance")
-    if len(slots) > 1 or (timing and not timing[1]):
+        for key, expected in row.items():
+            if key in comp and key not in ("slot", "fits_inventory", "fits_deadline"):
+                v.check(comp[key] == expected, "reasoning", f"Signed test quote disagrees with {key}")
+        if row["slot"]:
+            for key in ("quoted_slot", "slot"):
+                if comp.get(key) is not None:
+                    v.check(comp[key].casefold() == row["slot"].casefold(), "reasoning",
+                            f"{key} disagrees with signed test price")
+            # An unambiguous proposal label may expose a different quote copied into this row.
+            # Leave general comparisons of multiple options to semantic review.
+            texts = [comp.get(k) or "" for k in ("decision_rule", "finding")]
+            named = [r["slot"] for r in slots.values() if r["slot"] and
+                     any(re.search(r"\b" + re.escape(r["slot"]) + r"\b", t, re.I) for t in texts)]
+            if len(named) == 1 and any(re.match(r"^\s*(?:proposed )?" + re.escape(named[0]) +
+                                              r"(?: (?:slot|requires|needs|costs)\b|:)", t, re.I) for t in texts):
+                v.check(named[0] == row["slot"], "reasoning", "Proposal label disagrees with signed test price")
+    if len(slots) > 1 or (row and not row["fits_inventory"]):
         v.review("Check mutually exclusive slot and available cohort size")
 
 
-def verify_readout(v, src, rows, finding):
+def verify_readout(v, src, rows, finding, *, calculated=False):
     """Cross-check explicit delivery readouts. Free prose still requires review."""
     if not rows or not finding:
         return
     assignments = {r["delivery_id"]: r["arm_id"] for r in rows}
-    if not re.search(r"\bdelivery_\d+", finding):
+    if not calculated and not re.search(r"\bdelivery_\d+", finding):
         v.review("Arm-level prose needs independent numerical review")
         return
     seen = []
@@ -588,7 +615,7 @@ def verify_readout(v, src, rows, finding):
                 v.check(secondary and int(secondary[1]) == f["numerator"] and int(secondary[2]) == f["denominator"]
                         and near(float(secondary[3]), f["pct"]) and (secondary[4] == "pass") is f["meets"],
                         "reasoning", f"{arm} secondary readout mismatch")
-    if seen:
+    if seen or calculated:
         v.check(Counter(seen) == Counter(assignments.keys()), "reasoning", "Duplicated or omitted arm delivery")
         v.tested.append("arm assignments, spend, qualifying outcomes and review rates")
     else:
@@ -612,8 +639,19 @@ def verify_comparisons(v, src, plan, cited):
             rows = src.comparisons.get(cid, [])
             v.check(cid in cited and bool(rows), "evidence", f"Unknown or uncited comparison {cid}")
             v.check(set(comp.get("arms", [])) == {r["arm_id"] for r in rows}, "reasoning", f"{cid} arm mismatch")
-            v.check(populated(comp.get("finding")), "reasoning", f"{cid} finding is missing")
-            verify_readout(v, src, rows, comp.get("finding"))
+            finding = comp.get("finding")
+            v.check(populated(finding), "reasoning", f"{cid} finding is missing")
+            if "calculated_finding" in comp:
+                # The original finding, including the interpretation, stays in the judge packet.
+                readout = comp["calculated_finding"]
+                marker = " Interpretation: "
+                valid = (populated(readout) and populated(finding) and finding.startswith(readout + marker)
+                         and populated(finding[len(readout) + len(marker):]))
+                v.check(valid, "reasoning", f"{cid} calculated readout or interpretation boundary mismatch")
+                if valid:
+                    verify_readout(v, src, rows, readout, calculated=True)
+            elif populated(finding):
+                verify_readout(v, src, rows, finding)
             if len(rows) > len(comp["arms"]):
                 v.review("Check arm pooling, assignment and comparability")
         elif comp.get("status") == "proposed":
@@ -632,7 +670,7 @@ def verify_comparisons(v, src, plan, cited):
     if analyzed or proposed:
         v.review("Check causal interpretation, arm descriptions and switching rationale")
     quote = quoted_test_terms(src)
-    slots = signed_timing(src)
+    slots = _slot_records(src)
     if quote or slots is not None or re.search(
             r"propose one follow-up|assess a separate test slot|test is awaiting approval|"
             r"propose a single|specify a follow-up|recommend a single opening edit|"
@@ -641,7 +679,17 @@ def verify_comparisons(v, src, plan, cited):
     for comp in proposed:
         if quote or slots is not None or "estimated_cost_usd" in comp:
             balance = money(plan["unallocated_budget_usd"])
-            verify_test_price(v, comp, balance, quote, slots)
+            summary = (slots and len(slots) > 1 and comp.get("estimated_cost_usd") is None
+                       and not any(comp.get(k) for k in ("slot", "quoted_slot", "selected_slot")))
+            if summary:
+                prices = [money(x["estimated_cost_usd"]) for x in comp.get("slots", [])]
+                v.check(Counter(prices) == Counter(slots.keys()), "reasoning",
+                        "A multi-slot summary must include each signed quote once")
+                if "available_for_test_usd" in comp:
+                    v.check(money(comp["available_for_test_usd"]) == balance,
+                            "reasoning", "Test feasibility must use rollout remainder")
+            else:
+                verify_test_price(v, comp, balance, quote, slots)
             v.tested.append("test pricing and remaining balance" if quote else "test balance consistency")
             if slots:
                 for alternative in comp.get("slots", []):

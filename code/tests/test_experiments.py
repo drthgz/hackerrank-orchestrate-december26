@@ -117,7 +117,7 @@ class PilotTests(unittest.TestCase):
         model_run.assert_not_called()
         self.assertFalse(self.run_dir.exists())
 
-    def run_representative_fixture(self, *, planner_error=None, judge_error=None, validated=False):
+    def run_representative_fixture(self, *, planner_error=None, judge_error=None, validated=False, hard_error=None):
         runner = experiments.runner
         actual_main = runner.main
         actual_plan = runner.CampaignAgent.plan
@@ -144,6 +144,8 @@ class PilotTests(unittest.TestCase):
                              "source_ids": [case_id]}] if case_id == "case_01" and "Fixture repair." not in plan["rationale"] else []
                 result = {"verdict": "FAIL" if findings else "PASS", "checked": list(CHECKS),
                           "findings": findings, "unchecked": []}
+                if case_id == hard_error:
+                    result.update(verdict="REVIEW", unchecked=["Check interpretation"])
                 if case_id == judge_error:
                     result.pop("checked")
             return HttpResponse(200, {}, {
@@ -164,7 +166,15 @@ class PilotTests(unittest.TestCase):
                 result["rationale"] += " Fixture repair."
             return result
 
+        def audit_fixture(src, trace):
+            # The orchestration fixture uses deliberately incomplete numeric plans.
+            # Control the repair trigger here. The final evaluate_run still audits every plan.
+            if src.request["case_id"] == hard_error and trace.get("planning_attempt") == 1:
+                return {"decision": ["Rollout and remainder do not reconcile"]}
+            return {}
+
         with (
+            patch("evaluation.judge._offline_failures", side_effect=audit_fixture),
             patch.object(runner, "main", side_effect=actual_main) as invoked,
             patch.object(runner, "ResponsesClient", side_effect=client),
             patch.object(experiments, "ResponsesClient", side_effect=client),
@@ -237,6 +247,18 @@ class PilotTests(unittest.TestCase):
         self.assertIn("$0.004110 in total", report)
         self.assertIn("http error 1", report)
         self.assertIn("validation error 1", report)
+
+    def test_embedded_hard_failure_reaches_repair_even_when_model_did_not_fail(self):
+        status, _, stderr = self.run_representative_fixture(validated=True, hard_error="case_12")
+        self.assertEqual((status, stderr), (0, ""))
+        reviews = self.registry()["semantic_judge"]
+        self.assertEqual(reviews["repair_attempts"], 2)
+        trace = json.loads((self.run_dir / reviews["case_results"]["case_12"]["trace"]).read_text())
+        previous = trace["prior_attempts"][0]["semantic_review"]
+        self.assertEqual((previous["semantic_verdict"], previous["verdict"]), ("REVIEW", "FAIL"))
+        self.assertEqual(previous["offline_failures"], {"decision": ["Rollout and remainder do not reconcile"]})
+        self.assertEqual(trace["semantic_review"]["offline_failures"], {})
+        self.assertEqual(trace["run_status"], "complete")
 
     def test_validated_representative_reads_embedded_critiques_and_one_ledger(self):
         status, _, stderr = self.run_representative_fixture(validated=True)

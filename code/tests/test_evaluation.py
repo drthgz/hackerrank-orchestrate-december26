@@ -168,6 +168,31 @@ class AuditTest(unittest.TestCase):
                 altered = self.check("case_01", change(readout.replace("delivery_02", replacement)))
                 self.assertIn("Wrong arm assignment", str(altered["findings"]))
 
+    def test_calculated_readout_boundary_and_complete_assignments(self):
+        first = ("arm_01 ad_13 (delivery_01) spent $72 for 12 qualifying, cost_per_outcome 6 USD. "
+                 "seven_day_uninstall_rate 3/25 = 12% (fail against <= 10%).")
+        second = ("arm_02 ad_12 (delivery_02) spent $72 for 8 qualifying, cost_per_outcome 9 USD. "
+                  "seven_day_uninstall_rate 1/25 = 4% (pass against <= 10%).")
+        readout = first + " " + second
+        def check(prefix, published):
+            def change(plan):
+                plan["comparisons"][0].update(calculated_finding=prefix, finding=published)
+            return self.check("case_01", change)
+
+        for interpretation in ("One line.\nNext line.", readout):
+            result = check(readout, readout + " Interpretation: " + interpretation)
+            self.assertEqual(result["verdict"], "REVIEW")
+            self.assertIn("arm assignments, spend, qualifying outcomes and review rates", result["tested"])
+        for prefix, published in [
+                (None, readout), ("", " Interpretation: " + readout), (first, readout),
+                (readout, readout + " Interpretation:  "), (readout, readout + "\nInterpretation: text"),
+                (readout, readout.replace("12 qualifying", "120 qualifying") + " Interpretation: text")]:
+            with self.subTest(prefix=prefix, published=published):
+                self.assertIn("boundary mismatch", str(check(prefix, published)["findings"]["reasoning"]))
+        for prefix in ("Summary", first, first + " " + first, readout.replace("$72", "$73")):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(check(prefix, prefix + " Interpretation: " + readout)["verdict"], "FAIL")
+
     def test_unspecified_setup_fee_is_distinct_from_published_zero(self):
         terms = quoted_test_terms(self.source("case_636"))
         self.assertEqual(terms, dict(per_arm_usd=25, quoted_setup_fee_usd=None, known_minimum_usd=50))
@@ -203,6 +228,41 @@ class AuditTest(unittest.TestCase):
                 v = Verdict("fixture")
                 verify_comparisons(v, src, altered, set())
                 self.assertIn(expected, str(v.findings["reasoning"]))
+
+    def test_named_slot_must_match_price_and_slot_specific_evidence(self):
+        src = self.source("case_459")
+        base = deepcopy(self.worked["case_636"]["comparisons"][0])
+        standard = dict(slot="Standard", estimated_cost_usd=28, available_for_test_usd=30,
+                        fits_budget=True, feasible=False, fits_inventory=True, fits_deadline=False,
+                        sample_size_per_arm=24, available_per_arm=30, daily_capacity_per_arm=12,
+                        delivery_days=2, earliest_result_date="2026-02-26")
+        accelerated = dict(slot="Accelerated", estimated_cost_usd=22, available_for_test_usd=30,
+                           fits_budget=True, feasible=False, fits_inventory=False, fits_deadline=True,
+                           sample_size_per_arm=16, available_per_arm=13, daily_capacity_per_arm=16,
+                           delivery_days=1, earliest_result_date="2026-02-25")
+        def check(**fields):
+            comp = {**base, **fields}
+            v = Verdict("fixture")
+            verify_comparisons(v, src, dict(comparisons=[comp], unallocated_budget_usd=30), set())
+            return v.findings["reasoning"]
+
+        self.assertFalse(check(**standard, quoted_slot="Standard"))
+        self.assertFalse(check(**accelerated, finding="Standard fails timing. Accelerated fails inventory."))
+        for patch in (dict(slot="Standard"), dict(quoted_slot="Standard"), dict(sample_size_per_arm=24),
+                      dict(available_per_arm=30), dict(daily_capacity_per_arm=12), dict(delivery_days=2),
+                      dict(earliest_result_date="2026-02-26"), dict(decision_rule="Standard requires 24 users."),
+                      dict(finding="Proposed standard slot: 24 users per arm.")):
+            with self.subTest(patch=patch):
+                self.assertTrue(check(**{**accelerated, **patch}))
+
+        # When no option works, a complete nested summary has no single price or chosen slot.
+        for key in ("estimated_cost_usd", "fits_budget"):
+            base.pop(key)
+        base["available_for_test_usd"] = 30
+        self.assertFalse(check(slots=[standard, accelerated], selected_slot=None))
+        self.assertTrue(check(slots=[standard]))
+        self.assertTrue(check(slots=[standard, standard]))
+        self.assertTrue(check(slots=[standard, dict(accelerated, sample_size_per_arm=24)]))
 
     def test_signed_authority_and_bounds(self):
         src = self.source("case_164")

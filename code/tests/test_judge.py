@@ -122,7 +122,7 @@ class SemanticReviewTest(unittest.TestCase):
         self.assertEqual(result["usage"]["total_tokens"], 60)
         self.assertEqual(result["prompt_version"], PROMPT_VERSION)
 
-    def test_false_pass_on_cap_price_authority_or_status_requires_review(self):
+    def test_false_pass_on_cap_price_authority_or_status_fails(self):
         for key, value in (("cap", 91), ("test_cost", 25), ("status", "pending"), ("selection", None)):
             with self.subTest(key=key):
                 trace = self.completed_trace()
@@ -138,8 +138,34 @@ class SemanticReviewTest(unittest.TestCase):
                 else:
                     trace["selected_reports"]["delivery_810"]["outcome"] = value
                 result = self.review(self.seal(trace))
-                self.assertEqual(result["verdict"], "REVIEW")
-                self.assertTrue(any("offline" in note for note in result["unchecked"]))
+                self.assertEqual((result["semantic_verdict"], result["verdict"]), ("PASS", "FAIL"))
+                self.assertTrue(result["offline_failures"])
+
+    def test_hard_errors_override_model_review_and_preserve_reason(self):
+        issue = finding("Uncertain wording", "Check the hypothesis.", "case_636", severity="REVIEW")
+        self.reply = answer(verdict="REVIEW", findings=[issue], unchecked=["Needs review"])
+        valid = self.review(self.completed_trace())
+        self.assertEqual((valid["verdict"], valid["offline_failures"]), ("REVIEW", {}))
+        for field, area, message in [
+                ("cash", "decision", "Rollout and remainder do not reconcile"),
+                ("metric", "reasoning", "scope_327/ad_139 primary value or status"),
+                ("malformed", "reasoning", "Incomplete or invalid plan/trace field (KeyError)"),
+                ("empty", "reasoning", "Missing rationale")]:
+            with self.subTest(field=field):
+                trace = self.completed_trace()
+                plan = trace["plan"]
+                if field == "cash":
+                    plan["unallocated_budget_usd"] = 59
+                elif field == "metric":
+                    plan["decision_metrics"][0]["primary"]["value"] = 3
+                elif field == "malformed":
+                    del plan["decision_metrics"][0]["primary"]
+                else:
+                    plan["rationale"] = ""
+                result = self.review(self.seal(trace))
+                self.assertEqual((result["semantic_verdict"], result["verdict"]), ("REVIEW", "FAIL"))
+                self.assertEqual(result["findings"], [issue])
+                self.assertIn(message, result["offline_failures"][area])
 
     def test_unsupported_adult_exclusion_is_distinct_from_eligibility_flag(self):
         trace = self.trace("case_12", "Ages 18–24 fall outside the adult audience.")
@@ -153,7 +179,7 @@ class SemanticReviewTest(unittest.TestCase):
         self.assertIn("adult gift shoppers", self.packet["brief"]["text"])
         scope = self.packet["records"]["scope_41"]
         self.assertEqual((scope["eligible"], scope["age_band"]), (0, "18–24"))
-        self.assertEqual(result["verdict"], "REVIEW")
+        self.assertEqual(result["semantic_verdict"], "REVIEW")
         self.assertEqual(result["findings"], [issue])
         rows = self.packet["arithmetic_hints"]["pair_arithmetic_if_poolable"]
         winner = next(x for x in rows if x["delivery_ids"] == ["delivery_194"])
@@ -211,18 +237,21 @@ class SemanticReviewTest(unittest.TestCase):
             finding("Past assignment", "Unrelated scope", "scope_327")])
         result = self.review(trace)
         self.assertNotIn("secondary-report_05", str(self.packet))
-        self.assertNotIn("secondary-report_05", str(result))
+        self.assertNotIn("secondary-report_05", str(result["findings"] + result["unchecked"]))
+        # The independent audit names the invalid retrieval from the trace, without its contents.
+        self.assertIn("secondary-report_05", str(result["offline_failures"]["evidence"]))
+        self.assertEqual(result["verdict"], "FAIL")
         self.assertEqual(self.packet["records"]["secondary-report_04"]["settles_on"], "2026-06-08")
         fact = next(x for x in self.packet["arithmetic_hints"]["pair_arithmetic_if_poolable"]
                     if "delivery_04" in x["delivery_ids"])
         self.assertEqual((fact["secondary_status"], fact["pct"], fact["meets"]), ("pending", None, None))
         self.assertEqual(result["findings"], [])
-        self.assertEqual(result["verdict"], "REVIEW")
+        self.assertEqual(result["semantic_verdict"], "REVIEW")
         self.assertTrue(any("cutoff" in x for x in result["unchecked"]))
 
     def test_material_visual_truth_is_unchecked_even_if_judge_asserts_pass(self):
         result = self.review(self.trace("case_34"))
-        self.assertEqual(result["verdict"], "REVIEW")
+        self.assertEqual(result["semantic_verdict"], "REVIEW")
         self.assertTrue(any("original assets" in note for note in result["unchecked"]))
 
     def test_opening_sample_bounds_window_provenance_and_partial_coverage(self):
@@ -254,7 +283,7 @@ class SemanticReviewTest(unittest.TestCase):
                 self.assertEqual("ad_208 lacks" in notes, not inside)
                 self.assertIn("ad_209 lacks", notes)
                 self.assertIn("original assets", notes)
-                self.assertEqual(result["verdict"], "REVIEW")
+                self.assertEqual(result["semantic_verdict"], "REVIEW")
 
     def test_signed_revision_pooling_projection_and_pending_boundary(self):
         def rows(cid):
@@ -312,7 +341,7 @@ class SemanticReviewTest(unittest.TestCase):
         self.reply = answer(verdict="REVIEW", findings=[
             finding("Selector edit", "Unclear whether the later cue is preserved.",
                     "ad_13", "video-segment_473", severity="REVIEW")])
-        self.assertEqual(self.review(trace)["verdict"], "REVIEW")
+        self.assertEqual(self.review(trace)["semantic_verdict"], "REVIEW")
         policy = " ".join(self.calls[0]["input"][0]["content"].split())
         self.assertIn("Timestamps refer to the linked original video", policy)
         self.assertIn("Do not require a second timecode", policy)
@@ -325,7 +354,7 @@ class SemanticReviewTest(unittest.TestCase):
         self.reply = answer(verdict="FAIL", findings=[finding(
             trace["plan"]["rationale"], "The English arm ran in eligible US Eastern.",
             "scope_1462", "delivery_2482", "ab-test_642")])
-        self.assertEqual(self.review(trace)["verdict"], "FAIL")
+        self.assertEqual(self.review(trace)["semantic_verdict"], "FAIL")
         records = self.packet["records"]
         self.assertEqual(records["delivery_2482"]["scope_id"], "scope_1462")
         self.assertEqual(records["scope_1462"]["region"], "US Eastern")
@@ -335,7 +364,7 @@ class SemanticReviewTest(unittest.TestCase):
         self.reply = answer(verdict="FAIL", findings=[finding(
             "The trial report supplies only window bounds.", "The requested creative contrast is missing.",
             "case_71", "ab-test_71", "video-segment_555", "video-segment_559")])
-        self.assertEqual(self.review(trace)["verdict"], "FAIL")
+        self.assertEqual(self.review(trace)["semantic_verdict"], "FAIL")
         self.assertEqual(self.packet["records"]["ad_200"]["media_path"],
                          self.packet["records"]["ad_201"]["media_path"])
 

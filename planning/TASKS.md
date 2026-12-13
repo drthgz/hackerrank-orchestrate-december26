@@ -12,7 +12,7 @@ All paths relative to repository root. Exclusive ownership was used for parallel
 | T06 | P0 | T01 | Runtime specialist / Sol medium | planning/RUNTIME.md | API/CLI/trace/package constraints mapped | Bundled CLI version, network state, official model docs | Complete |
 | T07 | P0 | T02–T06 | Lead / high | contracts.py, CONTRACTS.md, architecture/requirements | Shared interfaces and independent ownership established | Contract review with five workers | Complete |
 | T08 | P0 | T07 | Data worker / Sol high | evidence.py, test_evidence.py | Cutoff-scoped sources, explicit peers, no input mutation | 11 unit/inventory tests | Complete |
-| T09 | P0 | T07 | Quant worker / Astra high | metrics.py, optimizer.py, test_metrics.py | Exact metrics, caps, valid pooling, discrete bookings and tests | 17 tests; 37 maps/270 metric pairs | Complete |
+| T09 | P0 | T07 | Quant worker / Astra high | metrics.py, optimizer.py, test_metrics.py | Exact metrics, caps, valid pooling, discrete bookings and tests | 19 tests; 37 maps/270 metric pairs | Complete |
 | T10 | P0 | T07 | Eval worker / Astra high | evaluation/*, test_evaluation.py | Independently verify trajectory and output, REVIEW unknowns | Mutation fixtures, all 500 verdicts | Complete wave 1 |
 | T11 | P0 | T07 | Creative worker / Terra high | creative.py, test_creative.py | Real vision inputs, bounded original frames, cache/provenance | 7 tests, no invented visual inspection | Complete wave 1 |
 | T12 | P0 | T07 | Runtime worker / Sol medium | runtime.py, test_runtime.py | Strict Responses, retries, bounded spending, paid attempt ledger | 10 tests incl concurrent reservations and uncertain billing | Complete wave 1 |
@@ -20,7 +20,7 @@ All paths relative to repository root. Exclusive ownership was used for parallel
 | T14 | P0 | T13 | Runner worker / Sol high | main.py, test_main.py, README.md, requirements.txt | Atomic complete CSV, manifest and exact resume; safe API gate | Full offline run, smoke fixture, corrupted checkpoint replay | Complete wave 1 |
 | T15 | P0 | T14 | Lead + evaluator / high | code/runs/baseline-scored-v1/* | Persist 500-case baseline and independent verdicts | Coverage, raw arithmetic, required semantic obligations | Complete; 111 FAIL / 389 REVIEW |
 | T16 | P0 | T12,T14 | User terminal + lead | code/runs/live-smoke-01/* | Verify real entitlement and strict response | Provider response, actual usage | Complete; 48 tokens, ~$0.000010 |
-| T17 | P0 | T10–T16 | Lead + specialists / high | code/runs/pilot-* | Paired real hybrid pilots, failure corrections and cost estimate | Four requested sample cases, real tools/vision/tests; no expected outputs in prompts | Complete paired v3; representative pilot pending |
+| T17 | P0 | T10–T16 | Lead + specialists / high | code/runs/pilot-* | Paired real hybrid pilots, failure corrections and cost estimate | Four requested sample cases, real tools/vision/tests; no expected outputs in prompts | Paired v3 and representative v4/v5 complete; focused v6 pending |
 | T18 | P1 | T17 | Lead + eval reviewer / high | planning/EXPERIMENTS.md, prompts | Compare baseline/hybrid, model/effort, vision and repair | Same case set, exact denominators, paid calls counted | Pending |
 | T19 | P0 | T18,user cost approval | Lead + runtime / high | final run artifacts | Approved selected model processes 500, exact CSV/eval/usage | Zero hard violations, reviewed semantic failures, validated coverage | Blocked on pilot and spending gate |
 | T20 | P0 | T19 | Submission worker / medium | staging and three local artifacts | Clean ZIP, reproducible API, no secrets/data/cache, correct traces | Extract/run/audit ZIP, < live size limit | Pending |
@@ -52,6 +52,12 @@ Automatically delegated: source inventory/retrieval, numeric engine, creative ad
 
 | ID | Priority | Dependencies | Role / reasoning | Owned files | Acceptance criteria | Required checks | Status |
 |---|---|---|---|---|---|---|---|
-| T24 | P0 | T17,T23 | Independent judge / Astra high | evaluation/judge.py, test_judge.py | Source-grounded semantic critique with strict identity and cutoff citations | Mutation/fixture tests, live calibration before full run | Review in progress |
-| T25 | P0 | T24 | Runner / Sol medium | experiments.py, runner tests | Fourteen-case mixed-source pilot, stage ceilings and combined real usage | End-to-end fixture coverage and incomplete-run gates | Integration in progress |
+| T24 | P0 | T17,T23 | Independent judge / Astra high | evaluation/judge.py, test_judge.py | Source-grounded semantic critique with strict identity and cutoff citations | Mutation/fixture tests, live calibration before full run | Implemented; v4/v5 live critique and local calibration complete |
+| T25 | P0 | T24 | Runner / Sol medium | experiments.py, runner tests | Fourteen-case mixed-source pilot, stage ceilings and combined real usage | End-to-end fixture coverage and incomplete-run gates | Complete; v5 shared-ledger run measured, v6 focused validation pending |
 | T26 | P1 | T19 | Submission worker / Sol medium | package_submission.py, test_packaging.py | Safe stage, selected500source/trace/CSV/report integrity, clean ZIP | Fixture archive guards, actual final run after quality gate | In progress |
+
+## Current execution checkpoint — December 13, 06:59 UTC
+
+All 145 local tests pass. Representative v5 completed 13/14 cases and preserved the remaining failure. The quote-slot composition fix is implemented; focused v6 is running before the full-run quality gate. Independent audit failures now override semantic opinions, and all completed trials require a model interpretation. The packager has eight tests and generates the exact selected reproduction command. No full-run spending or upload is authorized. See STATUS.md for current measurements and FULL_RUN_PLAN.md for the proposed launch configuration.
+
+The full-run and packaging modules are ready for automatic delegation after approval. Lead retains responsibility for interpreting failures, choosing the final artifacts, and explaining uncertainty. Read-only native review can continue while immutable API source is frozen; no concurrent writes to the same module are allowed.

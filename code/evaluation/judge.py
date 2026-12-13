@@ -226,15 +226,14 @@ def _opening_gaps(src, inspections):
         yield f"{ad} lacks a reported frame with a bounded interval inside the opening second."
 
 
-def _check_pass(src, trace):
-    """A passing semantic opinion cannot resolve contradictory offline evidence."""
+def _offline_failures(src, trace):
+    """Run the same hard checks for every planner attempt, regardless of the model opinion."""
     audit = Verdict(src.request["case_id"])
     try:
         audit_case(audit, src, trace["plan"], trace, from_csv=False)
-    except (AttributeError, KeyError, TypeError, ValueError, IndexError, ArithmeticError):
-        return ["Offline audit could not verify this trace. Inspect the case before release."]
-    return [f"Semantic PASS conflicts with offline {area} checks. See the independent audit."
-            for area, errors in audit.findings.items() if errors]
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError, ArithmeticError) as error:
+        audit.check(False, "reasoning", f"Incomplete or invalid plan/trace field ({type(error).__name__})")
+    return {area: errors for area, errors in audit.findings.items() if errors}
 
 
 def _validate(result, src, packet, trace):
@@ -279,8 +278,6 @@ def _validate(result, src, packet, trace):
         failed = False
     if result["verdict"] != "PASS" and not findings and not unchecked:
         unchecked.append("Judge supplied no evidence for its non-passing verdict.")
-    if not findings and not unchecked:
-        unchecked.extend(_check_pass(src, trace))
     verdict = "FAIL" if failed else "REVIEW" if findings or unchecked else "PASS"
     return dict(verdict=verdict, findings=findings, checked=checked, unchecked=list(dict.fromkeys(unchecked)))
 
@@ -316,5 +313,9 @@ class SemanticJudge:
         if parsed is None:
             parsed = json.loads(response["text"])
         result = _validate(parsed, src, packet, trace)
+        result["semantic_verdict"] = result["verdict"]
+        result["offline_failures"] = _offline_failures(src, trace)
+        if result["offline_failures"]:
+            result["verdict"] = "FAIL"
         return dict(case_id=cid, **result, response_id=response["id"], model=response["model"],
                     usage=response["usage"], prompt_version=PROMPT_VERSION)

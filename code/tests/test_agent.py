@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from agent import CampaignAgent, PlanningError, empty_interpretation
+from agent import CampaignAgent, PlanningError, empty_interpretation, _comparison_test_terms
 from contracts import canonical, validate_plan
 from evidence import EvidenceStore, load_requests
 from runtime import BudgetExceeded, HttpResponse, ResponsesClient, RuntimeConfig
@@ -95,16 +95,28 @@ class AgentIntegration(unittest.TestCase):
         with self.assertRaises(PlanningError):
             CampaignAgent(self.store, self.path)._numeric(bundle, spec)
 
-    def test_copy_reference_can_quote_existing_sentence_with_context(self):
+    def test_copy_reference_is_a_literal_excerpt_with_optional_outer_quotes(self):
         request = next(r for r in load_requests(ROOT / "dataset" / "sample_marketing_requests.csv") if r["case_id"] == "case_636")
         bundle = self.store.bundle(request)
         original = next(ad["ad_copy"] for ad in bundle["ads"] if ad["ad_id"] == "ad_139")
         recommendation = {"ad_variant_id": "ad_139", "element": "second sentence of the copy", "proposed_change": "A new proposed verification sentence.",
-                          "reference": "Existing copy: " + original, "source_ids": ["ad_139"]}
+                          "reference": "“" + original + "”", "source_ids": ["ad_139"]}
         CampaignAgent(self.store, self.path)._check_recommendations(bundle, {"creative_observations": []}, [recommendation])
         recommendation["reference"] = "A sentence not present in the catalog."
         with self.assertRaises(PlanningError):
             CampaignAgent(self.store, self.path)._check_recommendations(bundle, {"creative_observations": []}, [recommendation])
+
+    def test_mixed_copy_and_visual_reference_repairs_before_final_audit(self):
+        request = next(r for r in load_requests(ROOT / "dataset" / "sample_marketing_requests.csv") if r["case_id"] == "case_636")
+        bundle = self.store.bundle(request)
+        original = next(ad["ad_copy"] for ad in bundle["ads"] if ad["ad_id"] == "ad_139")
+        recommendation = {"ad_variant_id": "ad_139", "element": "copy and CTA",
+            "proposed_change": "A proposed follow-up sentence.", "reference": "Existing copy: " + original + " Beside a pictured product.",
+            "source_ids": ["ad_139"]}
+        with self.assertRaisesRegex(PlanningError, "separate visual recommendation"):
+            CampaignAgent(self.store, self.path)._check_recommendations(bundle, {"creative_observations": []}, [recommendation])
+        recommendation["reference"] = original
+        CampaignAgent(self.store, self.path)._check_recommendations(bundle, {"creative_observations": []}, [recommendation])
 
     def test_visual_claim_requires_successful_same_ad_observation(self):
         bundle = self.store.bundle(self.request)
@@ -126,7 +138,7 @@ class AgentIntegration(unittest.TestCase):
             CampaignAgent(self.store, self.path)._check_recommendations(bundle, trace, [recommendation])
 
     def test_final_comparison_domain_error_is_repaired_before_publication(self):
-        bad = {"status": "analyzed", "comparison_id": "ab-test_not_in_sources", "arms": ["A", "B"], "varied": ["opening"],
+        bad = {"status": "analyzed", "quoted_slot": None, "comparison_id": "ab-test_not_in_sources", "arms": ["A", "B"], "varied": ["opening"],
                "held_fixed": [], "finding": "Unsupported descriptive comparison.", "decision_rule": None,
                "estimated_cost_usd": None, "available_for_test_usd": None, "fits_budget": None, "fits_deadline": None,
                "source_ids": [self.request["case_id"]]}
@@ -139,7 +151,7 @@ class AgentIntegration(unittest.TestCase):
         self.assertEqual(len(trace["decision_drafts"]), 2)
 
     def test_null_analyzed_id_cannot_pass_typed_schema_and_can_repair(self):
-        bad = {"status": "analyzed", "comparison_id": None, "arms": ["opening", "later segment"], "varied": ["timestamp"],
+        bad = {"status": "analyzed", "quoted_slot": None, "comparison_id": None, "arms": ["opening", "later segment"], "varied": ["timestamp"],
                "held_fixed": [], "finding": "A descriptive engagement contrast.", "decision_rule": None,
                "estimated_cost_usd": None, "available_for_test_usd": None, "fits_budget": None, "fits_deadline": None,
                "source_ids": [self.request["case_id"]]}
@@ -242,6 +254,66 @@ class AgentIntegration(unittest.TestCase):
         self.assertIsNone(proposed["feasible"])
         self.assertTrue(proposed["fits_budget"])
         self.assertIn("additional fees are unquoted", canonical(plan["evidence_refs"]))
+
+    def test_completed_trial_interpretation_cannot_be_silently_omitted(self):
+        request, agent, bundle, analysis, allocation, decision = self._completed_comparison_fixture()
+        decision["comparisons"] = []
+        with self.assertRaisesRegex(PlanningError, "Interpret every supplied completed comparison"):
+            agent._compose(bundle, request, {"creative_observations": []}, analysis, allocation, empty_interpretation(), decision)
+
+    def test_distinct_test_quotes_bind_to_their_own_slot(self):
+        request = next(r for r in load_requests(ROOT / "dataset" / "marketing_requests.csv") if r["case_id"] == "case_459")
+        agent = CampaignAgent(self.store, self.path)
+        bundle = self.store.bundle(request)
+        analysis, allocation = agent._numeric(bundle)
+        before = copy.deepcopy(allocation)
+        comparisons = [{"status": "proposed", "comparison_id": None, "quoted_slot": name,
+                        "arms": ["control", "copy edit"], "varied": ["opening copy"], "held_fixed": ["PDF", "CTA"],
+                        "decision_rule": "Lower confirmed cost with passing guardrail.", "source_ids": [request["case_id"]]}
+                       for name in ("Standard", "Accelerated")]
+        decision = {"comparisons": comparisons, "evidence_refs": [], "creative_recommendations": [], "rationale": "Both alternatives fail different feasibility checks."}
+        plan = agent._compose(bundle, request, {"creative_observations": []}, analysis, allocation, empty_interpretation(), decision)
+        standard, accelerated = plan["comparisons"]
+        self.assertEqual((standard["slot"], standard["estimated_cost_usd"], standard["sample_size_per_arm"], standard["fits_deadline"]), ("Standard", 28, 24, False))
+        self.assertEqual((accelerated["slot"], accelerated["estimated_cost_usd"], accelerated["sample_size_per_arm"], accelerated["fits_inventory"]), ("Accelerated", 22, 16, False))
+        self.assertEqual(allocation, before)
+        summary = _comparison_test_terms(allocation["test_terms"], None)
+        self.assertNotIn("slot", summary)
+        self.assertIsNone(summary["estimated_cost_usd"])
+        self.assertIsNone(summary["fits_budget"])
+        self.assertEqual(len(summary["slots"]), 2)
+        self.assertFalse(summary["feasible"])
+        for invalid in ("Provisional", 5):
+            with self.assertRaises(PlanningError):
+                _comparison_test_terms(allocation["test_terms"], invalid)
+
+    def test_single_signed_quote_does_not_require_a_slot_alias(self):
+        request = next(r for r in load_requests(ROOT / "dataset" / "marketing_requests.csv") if r["case_id"] == "case_50")
+        agent = CampaignAgent(self.store, self.path)
+        _, allocation = agent._numeric(self.store.bundle(request))
+        terms = allocation["test_terms"]
+        self.assertNotIn("slots", terms)
+        for label in (None, "January 28 (New York City)", "New York placement"):
+            bound = _comparison_test_terms(terms, label)
+            self.assertEqual(bound, terms)
+            self.assertEqual((bound["estimated_cost_usd"], bound["media_per_arm_usd"], bound["setup_fee_usd"]), (50, 22, 6))
+
+    def test_recommendation_citations_do_not_attribute_quote_to_each_context_source(self):
+        request = next(r for r in load_requests(ROOT / "dataset" / "marketing_requests.csv") if r["case_id"] == "case_55")
+        agent = CampaignAgent(self.store, self.path)
+        bundle = self.store.bundle(request)
+        analysis, allocation = agent._numeric(bundle)
+        reference = next(ad["ad_copy"] for ad in bundle["ads"] if ad["ad_id"] == "ad_46")
+        recommendation = {"ad_variant_id": "ad_46", "element": "Opening copy", "reference": reference,
+                          "proposed_change": "A proposed clearer request.", "source_ids": ["ad_46", "ad_47"]}
+        decision = {"comparisons": [], "evidence_refs": [], "creative_recommendations": [recommendation], "rationale": "Use the supported rollout and compare future copy."}
+        trace = {"creative_observations": [{"ad_id": "ad_46", "observations": [{"detail": "A still image.", "timestamp_ms": None}]}]}
+        plan = agent._compose(bundle, request, trace, analysis, allocation, empty_interpretation(), decision)
+        contextual = [ref for ref in plan["evidence_refs"] if ref["source_id"] == "ad_47"]
+        self.assertTrue(contextual)
+        self.assertTrue(all(reference not in ref["detail"] for ref in contextual))
+        self.assertNotIn("timestamped observations", canonical(plan["evidence_refs"]))
+        self.assertEqual(plan["creative_recommendations"][0]["reference"], reference)
 
 if __name__ == "__main__":
     unittest.main()

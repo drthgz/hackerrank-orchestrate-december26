@@ -9,6 +9,7 @@ import io
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -133,6 +134,49 @@ def verify_sources(run, manifest):
     return selected
 
 
+def reproduction_readme(captured, settings):
+    mode = settings["mode"]
+    require(mode in {"baseline", "hybrid"}, "The selected run has an unsupported execution mode.")
+    command = [
+        "python3", "main.py", "--mode", mode, "--dataset-dir", "/path/to/kickoff-dataset",
+        "--run-dir", "/path/to/fresh-run", "--output", "/path/to/output.csv",
+    ]
+
+    def append(name, value):
+        value = str(value)
+        require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:+-]{0,119}", value),
+                "Invalid setting in the reproduction command.")
+        command.extend(("--" + name.replace("_", "-"), value))
+
+    for name in ("workers", "max_rounds"):
+        if name in settings:
+            append(name, settings[name])
+
+    setup = "Use the original kickoff dataset and replace the three example paths."
+    if mode == "hybrid":
+        config = settings["runtime_config"]
+        for name in ("model", "reasoning_effort", "max_output_tokens", "max_calls", "max_cost_usd"):
+            append(name, config[name])
+        if settings.get("judge_model"):
+            append("judge_model", settings["judge_model"])
+            append("max_review_repairs", settings["max_review_repairs"])
+            if settings.get("repair_model"):
+                append("repair_model", settings["repair_model"])
+        command.append("--approved-full-run")
+        setup += (" Configure the API key and authorize a new run at the recorded ceiling before using this command."
+                  " Model responses may vary between runs.")
+
+    for name in ("require_model_listed", "continue_on_case_error"):
+        if settings.get(name) is True:
+            command.append("--" + name.replace("_", "-"))
+
+    title, _, body = captured.decode("utf-8").partition("\n")
+    section = f"## Reproduce the packaged run\n\n{setup}\n\n```bash\n{shlex.join(command)}\n```\n\n"
+    result = (title + "\n\n" + section + body.lstrip("\n")).encode("utf-8")
+    safe_text(result)
+    return result
+
+
 def verify_trace(run, request, row, manifest):
     cid = request["case_id"]
     path = regular_file(run, f"traces/{cid}.json")
@@ -243,6 +287,7 @@ def package(run_dir, output, stage_dir, archive_path, dataset_dir):
             "Staging and archive destinations must be outside each other and the run, dataset, and CSV.")
     manifest, requests, rows = verify_run(run, dataset, output)
     sources = verify_sources(run, manifest)
+    sources["README.md"] = reproduction_readme(sources["README.md"], manifest["settings"])
     stage.mkdir()
     members = set(sources)
     for name, data in sources.items():

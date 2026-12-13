@@ -358,6 +358,14 @@ class SpendingPolicy(unittest.TestCase):
 
 @unittest.skipUnless(DATA.is_dir(), 'Regression needs the published inputs.')
 class PublishedRegression(unittest.TestCase):
+    def test_scope_eligibility_within_same_market(self):
+        requests = load_requests(DATA/'marketing_requests.csv')
+        request = next(r for r in requests if r['case_id'] == 'case_52')
+        analysis, _ = run(EvidenceStore(DATA).bundle(request))
+        details = {ref['source_id']: ref['detail'] for ref in analysis['evidence_refs']}
+        self.assertIn('scope_191 in Nashik is eligible', details['scope_191'])
+        self.assertIn('scope_193 in Nashik is ineligible', details['scope_193'])
+
     def test_worked_plans(self):
         store = EvidenceStore(DATA)
         with (DATA/'sample_output.csv').open(encoding='utf-8',newline='') as stream:

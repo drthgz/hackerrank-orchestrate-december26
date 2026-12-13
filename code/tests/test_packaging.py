@@ -2,6 +2,7 @@ import csv
 from hashlib import sha256
 import json
 from pathlib import Path
+import shlex
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -12,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from contracts import digest, write_output
 from main import DATA_TABLES, _inputs
-from package_submission import PackagingError, REQUIRED_SOURCES, package
+from package_submission import PackagingError, REQUIRED_SOURCES, package, reproduction_readme
 from runtime import canonical_hash, file_sha256, save_checkpoint, write_usage_report
 
 
@@ -20,6 +21,7 @@ from runtime import canonical_hash, file_sha256, save_checkpoint, write_usage_re
 AUDITOR_FIXTURE = '''
 import argparse
 from pathlib import Path
+import shlex
 
 parser = argparse.ArgumentParser()
 for option in ("run-dir", "dataset-dir", "output", "evaluation-dir"):
@@ -105,12 +107,36 @@ class PackagingTest(unittest.TestCase):
             self.assertEqual(names, REQUIRED_SOURCES | {".env.example", "evaluation/evaluation.md",
                              "evaluation/usage_report.md"}
                              | {f"traces/{cid}.json" for cid in self.manifest["case_ids"]})
+            self.assertIn(b"## Reproduce the packaged run", archive.read("README.md"))
             self.assertEqual(archive.read(".env.example"), b"OPENAI_API_KEY=\n")
             self.assertEqual(archive.read("evaluation/usage_report.md"), (self.run / "usage_report.md").read_bytes())
         original = file_sha256(self.archive)
         with self.assertRaisesRegex(PackagingError, "fresh"):
             self.package_fixture()
         self.assertEqual(file_sha256(self.archive), original)
+
+    def test_reproduction_command_preserves_reviewed_hybrid_settings(self):
+        settings = {
+            "mode": "hybrid", "workers": 4, "max_rounds": 16,
+            "runtime_config": {"model": "gpt-6-luna", "reasoning_effort": "medium",
+                               "max_output_tokens": 8192, "max_calls": 9000, "max_cost_usd": 30.0,
+                               "env_path": "/private/local/.env", "api_key": "fixture-private-key"},
+            "judge_model": "gpt-6.2-sol", "repair_model": "gpt-6.2-sol", "max_review_repairs": 1,
+            "require_model_listed": True, "continue_on_case_error": True,
+        }
+        readme = reproduction_readme(b"# Captured title\n\nCaptured content.\n", settings).decode()
+        command = readme.split("```bash\n", 1)[1].split("\n```", 1)[0]
+        self.assertEqual(shlex.split(command), [
+            "python3", "main.py", "--mode", "hybrid", "--dataset-dir", "/path/to/kickoff-dataset",
+            "--run-dir", "/path/to/fresh-run", "--output", "/path/to/output.csv", "--workers", "4",
+            "--max-rounds", "16", "--model", "gpt-6-luna", "--reasoning-effort", "medium",
+            "--max-output-tokens", "8192", "--max-calls", "9000", "--max-cost-usd", "30.0",
+            "--judge-model", "gpt-6.2-sol", "--max-review-repairs", "1", "--repair-model", "gpt-6.2-sol",
+            "--approved-full-run", "--require-model-listed", "--continue-on-case-error",
+        ])
+        self.assertNotIn("/private/local/.env", readme)
+        self.assertNotIn("fixture-private-key", readme)
+        self.assertIn("Captured content.", readme)
 
     def test_rejects_incomplete_run(self):
         self.manifest["completed_count"] = 499

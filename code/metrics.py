@@ -377,8 +377,9 @@ def _references(request, scopes, lines, selected, tests, rules):
             continue
         cap = scope.get('max_spend_usd')
         limit = f" within a ${cap} cap" if cap is not None else ''
-        detail[sid] = f"{scope.get('region') or scope.get('country')} " + (
-            'eligible' if scope['eligible'] else 'excluded') + limit + '.'
+        market = scope.get('region') or scope.get('country')
+        status = 'eligible' if scope['eligible'] else 'ineligible'
+        detail[sid] = f"{sid} in {market} is {status}{limit}."
         detail[did] = f"{ad} in {sid} spent ${line['spend_usd']} on {line['delivery_date']}."
         reports = selected[did]
         out, sec, rule = reports['outcome'], reports['secondary'], reports['limit']

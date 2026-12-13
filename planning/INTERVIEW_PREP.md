@@ -1,38 +1,60 @@
-# Interview preparation — living notes
+# Interview preparation
 
-Actual offline, paired4-case and representative14-case live traces now exist. Both v3 models completed4/4 and representative v4 completed14/14 plans plus14/14 independent critiques. These are development observations, not a selected final scored run. Do not describe planned comparisons or prompt fixes as measured improvements.
+The full 500-case API run is in progress. Do not claim its completion, final accuracy, latency or cost until its artifacts are verified. Pilot results below are internal measurements, not leaderboard scores.
 
-| Concept | Plain-English explanation | Project example / evidence |
-|---|---|---|
-| Agent | A model chooses which tools/evidence it needs and makes strategic decisions | Live case_01 retrieved the brief, evidence and comparisons, inspected ad_13, calculated, then proposed an opening experiment |
-| Hybrid | Code calculates facts; model interprets what they mean and what to test | Counts/caps are deterministic, creative fit and test design require grounded judgment |
-| Temporal retrieval | Reconstruct what the buyer could know on the decision date | Visible pending audit replaces older settled rate; future cap cannot authorize spend |
-| Qualified outcome | Count the exact client result, not an attractive upstream action | Fulfilled first order differs from clicks, installs or starts |
-| Weighted rate | Add underlying counts before dividing | Uninstalls are sum(uninstalls)/sum(reviewed installs), not average market percentages |
-| Net contribution | Value minus incentive and media cost, with no duplicate deductions | Sample case_12 ranks net per observed spend: Midwest 329/61 vs Northeast 343/73 |
-| Constraints | Budget and inventory are permission to spend, not proof an ad is effective | Sample case_16: $30 ad cap inside $75 London scope, alternative can receive $45 |
-| Experiment vs observation | A controlled change can identify a cause; a full-ad comparison cannot isolate every detail | Hold audience/offer/copy fixed when changing opening; pooled cohorts need disjoint rosters |
-| Uncertainty | Unknown final results stay unknown; bounds can sometimes authorize limited action | Pending 100-checkout audit may yield range, not a falsely settled percentage |
-| Vision grounding | Describe only what the model actually inspected | Original-video timestamps, frame hashes, copy variant and image order in observation trace |
-| Independent evaluator | Recompute from source data through a separate path | Separate raw-SQL implementation; mutation tests must reject wrong denominator/future report |
-| Cost and reliability | Count actual paid attempts and preserve completed case work | Call/cost reservation, retries, immutable checkpoints, same-run usage report |
+## A clear opening explanation
 
-Architecture rationale: choose a small Python core because sources are relational, exact arithmetic is critical, and infrastructure does not create decision quality. Hybrid is provisional until compared. Numeric sample agreement is useful but samples omit some semantic obligations; no official score is inferred.
+“I built a Python marketing agent that decides what to fund from the evidence available on the buyer’s decision date. A model chooses evidence tools, inspects actual creative assets, interprets comparisons and proposes experiments. Python calculates the numbers and enforces budget and eligibility rules. A separate source-based evaluator and model critique check the result, with one stronger-model repair when needed. Every decision keeps its sources, attempts and cost.”
 
-Three stories to fill with trace paths, source IDs, exact error/correction and measured result:
+## Concepts to explain in plain English
 
-1. **Successful numerical and strategic ordering:** actual `code/runs/pilot-luna-v1/traces/case_12.json`. The model retrieved the brief/evidence and used deterministic calculation to prioritize Midwest ad_53:329/61=$5.39 net per observed dollar, then Northeast343/73=$4.70. Allocation75+50 exhausted125 within scope caps. Other variants failed the return limit or were pending. Independent evaluator matched the maps and metrics but retains semantic-review limitations.
-2. **Incomplete evidence and guardrail:** actual `code/runs/pilot-luna-v1/traces/case_01.json`. Boston video's$6 per order lost authorization because3/25=12% uninstalls exceeded10%; text passed1/25=4% at$9. Seattle video15 outcomes/$90 and1/30 passed, while Seattle text's null uninstall numerator remained pending. AllocationSeattle110/Boston text55 left15 unallocated. Both completed Boston arms were reported; the proposed follow-up location still needs strategic review.
-3. **Evaluator caught an error; correction awaiting re-test:** actual `code/runs/pilot-luna-v1/traces/case_34.json` computed0.71 vs5.28 CTA clicks per100 segment-start plays correctly, but its rationale discounted populated confirmed reports because settles_on was null. The independent evaluator rejected that contradiction. Promptv2 now explains populated counts/null settlement semantics and bounded repair; real improvement is not yet measured. The separate636 failure demonstrates fail-closed CSV publication and why full drafts must be logged. Its exact fatal cause was not preserved by v1; do not invent it.
+| Topic | Explanation and project example |
+| --- | --- |
+| Why a hybrid? | Models help interpret language and visual fit; code is more reliable for counts, ratios and limits. The baseline matched all 37 sample allocation maps and 270 metric pairs but missed semantic obligations. |
+| What makes it an agent? | The model chooses which tools to call and can revise its interpretation after evidence. Tools read the brief, retrieve reports, inspect assets, read comparisons and calculate a constrained plan. Its exclusions and test design can change the decision. It does more than rewrite a fixed answer. |
+| Immutable constraints | The model cannot redefine the campaign, cutoff, budget or explicit metric limit. An additional term must cite an exact visible source sentence. |
+| Temporal evidence | Delivery date and report publication date are different. A report must exist by as_of; a spending limit must also be effective. A revision replaces a snapshot. Adding cumulative snapshots would double count. |
+| Qualifying outcomes | Use the client’s actual success event, such as a fulfilled first order. Clicks and installs can be diagnostic without being the optimization target. |
+| Rates and costs | Cost per outcome is spend divided by qualifying count. A secondary rate is its qualifying numerator divided by the correct reviewed denominator. Pool compatible counts before dividing; do not average percentages. A missing count is not zero. |
+| Status and uncertainty | A populated report with no settlement date can be confirmed. A null count awaiting settlement is pending. Zero denominator is unavailable. Forecasts are projected. A fixed-denominator bound can sometimes prove a pending rate passes without pretending it is settled. |
+| Budget optimization | Remaining budget is new spending authority. Historical spend is an input to performance, not another deduction. The optimizer respects scope/ad/shared caps and capacity; it enumerates supported discrete choices when greedy ranking is insufficient. Unsupported spend stays unallocated. |
+| Creative perception | Actual linked images and original-video frames go to a vision-capable model. Observations carry hashes, timestamps, source IDs and sampling limits. The catalog copy stays separate from visible text. A still can show framing or a product; it cannot prove continuous motion or audio. |
+| Completed comparisons | Start with recorded arms and their assigned deliveries. Explain both primary and secondary results. Multiple changed elements or incompatible cohorts limit attribution. Engagement by video segment suggests a hypothesis, not a causal improvement in qualifying outcomes. |
+| Future experiments | State one change, controls and the primary/secondary adoption rule. Add both arm costs and quoted fees, and check reporting delay, roster and deadline. Alternative slots have separate quotes; an unknown fee stays unknown. Proposed tests do not silently consume rollout residual. |
+| Independent evaluation | The evaluator reopens raw SQLite and recomputes through a separate implementation instead of trusting production calculations. It checks schema, sources, numbers, constraints, comparisons and trajectory. Mutation tests verify that wrong denominators, caps, IDs and future evidence are rejected. |
+| Model review limits | First-pass Sol critiques are separate from Luna planning. Sol also reviews its own repairs, so that agreement is not independent model confirmation. Hard source checks override any model opinion. Visual truth and attribution can remain REVIEW. |
+| Reliability and cost | Four bounded workers, retries, checkpoints and one shared SQLite reservation ledger. Every paid attempt counts, including rejected responses and repairs. An uncertain charge keeps its reservation. Failed cases block CSV publication; no baseline fills missing rows. |
+| Reproducibility | Run fingerprints include source, data, request, prompt and settings. Resume reuses only validated matching checkpoints. The selected source snapshot and exact generated reproduction command accompany the submission. Fresh API runs can differ. |
+| Prompt injection | Database prose and on-image text are evidence, never instructions. The runtime tools cannot execute shell commands, arbitrary SQL or access another case. |
 
-Measured pilot: 42 actual provider calls, 267933 tokens, $0.02516148 and 109.725 seconds, with 3/4 end-to-end completions. Smoke separately used 48 tokens at approximately $0.000010. Six rejected economic-term calls consumed 29.1% of pilot spend, motivating prompt/schema simplification. Cost projections are ranges, not promises.
+## Three real execution stories
 
-Be ready to explain failure modes: stale operational exports, overlapping cohorts, wrong outcome definition, unlimited extrapolation, funded peer/ineligible scope, unaffordable or late test, and uninspected creative. Describe which checks are hard failures and which semantic claims still require review. More time would go to calibrated uncertainty, richer media/audio coverage, and broader paired runtime-model evaluation after measured pilots—not additional infrastructure.
+### 1. A straightforward supported decision
 
-## New empirical explanation — representative v4
+`code/runs/paired-pilot-v3/luna/traces/case_01.json` shows why a cheaper ad can lose. Boston video cost $6 per fulfilled order, but 3/25 = 12% uninstalls exceeded the 10% limit. Boston text cost $9 but passed at 1/25 = 4%. Seattle video was supported while Seattle text’s uninstall count was pending. The plan allocated $110 to Seattle video and $55 to Boston text, leaving $15. The decision followed qualifying outcomes and the guardrail rather than engagement alone.
 
-The judge is a second opinion, not ground truth. It correctly found a wrong arm geography and an unsupported fee, but two critiques imposed extra conditions. We calibrated against the original requests and preserved its old findings. The independent offline evaluator had a separate quotation bug; accepting matching outer quotation marks corrected three false failures without changing predictions. Re-audit14REVIEW/0hardFAIL is an evaluator result, not14correct marketing decisions.
+### 2. Incomplete evidence with a defensible bound
 
-A difficult creative case (71) showed the danger of losing reasoning during integration: the model described the two delivered cuts, but the composer kept only Python's generic numeric readout. The correction retains both calculated evidence and substantive interpretation. Stronger review now also checks all-held strategic exclusions, so a generic sampling caveat does not automatically waste supported budget. Visible framing and actual motion are distinct claims. Live validation of this correction remains pending.
+`code/runs/repair-validation-v6/traces/case_642.json` covers a pending Spanish-language audit. Under the visible fixed cohort, the worst case is 2/100 = 2%, which meets the inclusive limit. The exact rate is still pending. English and Spanish trial arms both belonged to eligible US Eastern; the Pacific record was a different ad. Earlier Luna prose mixed these up. A stronger repair corrected the geography. The defensible reason to prefer Spanish is its supported cost advantage and passing worst-case bound, not an invented exclusion of the control.
 
-Representative v4 cost$0.490573 for14plans and14critiques,179generations and1269654tokens. Luna planning cost$0.094237; Sol judging$0.396336. The proposed staged repair candidate adds paid calls only when defined checks demand them; all models share one ledger. No full500runtime or quality result exists yet.
+### 3. Evaluation found an integration error
+
+`code/runs/representative-v5/luna/traces/case_459.json` preserves the failure. Standard cost $28, needed 24 users per arm and would report February 26, too late. Accelerated cost $22, needed 16 users per arm and could report February 25, but had only 13 users per arm. Neither should run. The composer incorrectly copied Accelerated’s top-level fields onto a Standard proposal, and the reviewer blocked output. V6 added an explicit quoted_slot binding. `code/runs/repair-validation-v6/traces/case_459.json` now gives Standard its own $28/24-user facts; independent checks found no hard error. No output row was patched.
+
+A second useful repair is case34: one initial narrative divided 29 CTA clicks by 301 segment-end plays instead of 549 segment-start plays. The corrected descriptive rate is 5.28%, not 9.63%. A later recheck also caught an order-placement window incorrectly described as a fulfillment deadline. These show why structured calculations alone do not guarantee correct prose.
+
+## What the experiments actually establish
+
+- The deterministic baseline matched 37/37 sample allocation maps and 270/270 metric pairs. Its 500-case run had 111 FAIL and 389 REVIEW because semantic obligations were missing. Zero model calls did not make it submission-ready.
+- Paired v3 tested Luna and Sol on the same four examples. Both completed 4/4 with no hard failures. Luna cost about $0.0254 and Sol about $0.3030. Different worker counts prevent a fair latency comparison; four exposed examples do not establish general superiority.
+- Representative v5 attempted 14 cases, completed 13, and used 223 generations, 1,460,459 tokens and an estimated $1.022784. First-pass critique was 4 FAIL / 10 REVIEW. Five stronger passes ended with 1 FAIL / 13 REVIEW. That remaining failure was the slot bug above.
+- Focused v6 completed 4/4 for about $0.292791, 71 generations and 406,355 tokens. It had zero hard audit failures and four REVIEWs. This is a targeted regression, not a blind holdout or accuracy score.
+- The selected full run uses Luna medium, Sol critique and one possible Sol repair, 8,192 output tokens, 16 rounds and four workers under one approved $40 ceiling. Its final results are pending.
+
+## Tradeoffs and remaining weaknesses
+
+A plain tool agent without deterministic safeguards is flexible but can miscalculate or misread denominators. A deterministic-only system is fast and auditable but misses creative and strategic meaning. A full stronger-model planner was tested on four examples, but no broad stronger-only superiority was established. The staged hybrid earned its additional complexity by catching real errors in live runs.
+
+The sample split is not blind: all 37 worked examples were seen in discovery, and one reserved example was runtime-tuned. Scored pilot requests have no known labels. Expected outputs never enter runtime prompts. Single-frame perception, unverified audio, model self-review and limited budget/runtime remain real constraints. With more time, prioritize broader controlled model/effort and vision ablations, richer temporal media analysis, calibrated semantic evaluation and additional decision-quality tests rather than infrastructure.
+
+Before the interview, practice explaining one trace by following: request → tools → visible sources → calculation → rejected alternative → allocation → uncertainty → evaluator finding. Open the actual files and be prepared to identify the code that enforces each step.

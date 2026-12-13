@@ -36,3 +36,23 @@ REP-004:14 deliberately difficult requests, Luna medium2workers, max4096output,1
 Manual adjudication: case34 hypothetical-edit timing and459future-scope/cash redefinition were overstrict critiques.636had a real unsupported zero-fee/published-fee claim.642misplaced an Eastern English comparison arm in Pacific.71lost a model-provided concrete creative contrast during deterministic composition. Production fixes are generic; no per-case output patches. Detailed evidence: `code/runs/representative-v4/review-v3/adjudication.md`.
 
 REP-005 planned: same14source-only requests, Luna planning plus independentSol judging, at mostoneSol repair/recheck, shared$2/250-call ceiling,8192outputcap. Preserve earlier attempts and all costs. PersistentFAIL blocksCSV. Compare final grounding and violations withv4, inspect unnecessary holds and unsupported funding. This measures a staged repair architecture; it does not isolate every component's causal contribution. No live results yet.
+
+## REP-005 actual result and v6 correction
+
+Representativev5 attempted14andcompleted13;noCSV. First-passsemantic4FAIL/10REVIEW;fivereplans(34,459,68,642plus513creativehold),final1FAIL/13REVIEW. SolrepairandsubsequentSolcritiquearethesamemodelinseparatecontexts,notindependentmodelconfirmation. Independentofflineauditalso1FAIL/13REVIEW. Actual149Lunagenerations(803020input+94209output,$0.079749)and74Solgenerations(532261input+30969output,$0.943035),combined223generationcalls,1460459tokens,$1.022784,533.511secondsat2workers. Oneadditionalmodel-listGET;zerounknowncharges. Denominator14includesfailedcaseandallrepaircosts.
+
+Thepersistent459errorwasadeterministiccompositionbug:StandardnarrativereceivedAcceleratedtop-levelquotevalues. V6bindsexplicitquoted_slottoitsownpublishedrow;asummaryusesnestedalternativeswithoutaninventedaggregatequote. Allcompletedtrialsmustalsohaveamodelinterpretation. Independenthardauditfailuresnowtriggerrepair/blockregardlesssemanticopinion;numericprefixischeckedseparatelyfromfullsemanticprose.145localtestspassed. Focusedlivevalidation34/459/642/71pendingunder$2;nonewlabelorcase-specificproductionlogicintroduced.
+
+Straightbiased-pilotscaling:$1.022784/14*500=$36.53;533.511s*500/14*(2/4)=9526.98s(~2.65h)at4workers. Fullselectedcase/cache/ratelimit/repairmixunknown. A$60proposedceilingaddsheadroomandrequiresuserapproval;itisnotanexpectedbillorclaimof500performance.
+
+## Focused v6 and selected full configuration
+
+The four-case v6 recheck completed 4/4 with zero independent hard failures and four REVIEW verdicts. Actual cost $0.292791, 71 generations, 406,355 tokens and 241.171 seconds with two workers. One Sol replan corrected case34’s interpretation of the qualifying order window. This verifies the slot/interface corrections and exercised hard-audit gating; it is a targeted regression, not a new holdout or official accuracy measure.
+
+Selected full configuration: Luna medium planning/vision, separate Sol medium critique, at most one Sol re-investigation/recheck, 8,192 output tokens, 16 tool rounds, four workers, 12,000 generation attempts, and one shared $40 ceiling explicitly approved by the user. No model output, expected sample answer or case-specific override is used as a scored lookup. All earlier pilot calls remain separate from full-run usage. Full results pending.
+
+## V7 correction gate and replacement launch
+
+All six affected validation requests (47,50,52,55,70,77) completed with zero hard failures and six REVIEWs. Actual usage: 48 Luna generations ($0.025049) and 16 Sol generations ($0.189471), 359,951 tokens total, exact combined $0.214519570, 158.01 seconds with two workers. Case70 had an initial narrative claim of zero headroom that contradicted the additional-spend cap; one Sol replan corrected it. This is another targeted source-grounding correction, not a new holdout.
+
+The cumulative launcher then started scored-reviewed-v7 automatically. Old conservative debit $4.524416705 + new validation $0.214519570 + replacement maximum $35.26 = $39.998936275, within the explicit $40 authorization. Source and launcher are frozen. Final 500-case outcomes and usage remain pending. Early 10/500 completion without failures is a progress observation, not an accuracy estimate.
