@@ -145,6 +145,18 @@ class PackagingTest(unittest.TestCase):
             self.package_fixture()
         self.assertFalse(self.archive.exists())
 
+    def test_replay_readme_declares_recorded_decisions_and_paid_history(self):
+        settings = {"mode": "hybrid", "execution_method": "verified_decision_replay", "api_disabled": True,
+            "runtime_config": {"model": "gpt-6-luna", "reasoning_effort": "medium", "max_output_tokens": 8192,
+                               "max_calls": 12000, "max_cost_usd": 35.26}}
+        readme = reproduction_readme(b"# Agent\n\nOriginal documentation.\n", settings).decode()
+        self.assertIn("previously recorded, paid model decisions", readme)
+        self.assertIn("Cached semantic opinions remain identified as cached", readme)
+        self.assertIn("Generate fresh predictions", readme)
+        self.assertIn("--mode hybrid", readme)
+        with self.assertRaises(PackagingError):
+            reproduction_readme(b"# Agent\n", {**settings, "api_disabled": False})
+
     def test_rejects_missing_trace(self):
         (self.run / "traces" / "case_0000.json").unlink()
         with self.assertRaisesRegex(PackagingError, "Missing required file traces/"):

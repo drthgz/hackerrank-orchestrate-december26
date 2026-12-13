@@ -287,12 +287,15 @@ def _candidate(request, scope, ad, lines, selected, rules, extra_exclusions):
     return metric, candidate
 
 
-def _describe_metric(metric):
+def _describe_metric(metric, *, eligible):
     s, p = metric['secondary'], metric['primary']
     ids = '+'.join(metric['delivery_ids'])
     value = p['status'] if p['value'] is None else f"{p['value']} {p['unit']}"
     outcomes = metric['qualifying_outcomes']
-    n = f"{outcomes} qualifying" if outcomes is not None else f"qualifying count {p['status']}"
+    if outcomes is None:
+        n = f"{'qualifying' if eligible else 'reported'} count {p['status']}"
+    else:
+        n = f"{outcomes} qualifying" if eligible else f"{outcomes} reported outcomes within this delivery only"
     check = ('pass' if s['meets_limit'] else 'fail') if s['meets_limit'] is not None else 'unresolved'
     review = f"{s['numerator']}/{s['denominator']} = {s['value']}%" if s['value'] is not None else s['status']
     if 'worst_case_pct' in s:
@@ -323,7 +326,15 @@ def _comparisons(assignments, by_delivery, ads, scopes, segments, references):
             results = list(unique.values())
             tested_metrics.append(results)
             tested_ads.append(ads[results[0]['ad_variant_id']])
-            findings.append(f"{arm} " + ' '.join(_describe_metric(m) for m in results))
+            # A separate refill can report the target event without establishing
+            # eligible, distinct subjects for the original assignment.
+            descriptions = []
+            for metric in results:
+                scope = scopes[metric['scope']['scope_id']]
+                refill = any(re.match(r'refill\b', assignments[did]['assignment_method'], re.I)
+                             for did in metric['delivery_ids'])
+                descriptions.append(_describe_metric(metric, eligible=scope['eligible'] and not refill))
+            findings.append(f"{arm} " + ' '.join(descriptions))
             if 'playback window' in varied[0]:
                 for did in ids:
                     for segment in segments[did]:

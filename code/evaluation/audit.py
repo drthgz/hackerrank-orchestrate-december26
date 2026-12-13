@@ -382,6 +382,28 @@ def verify_portfolio(v, src, plan, facts, funded):
     v.tested.append("fixed portfolio, overlap, aggregate and local projected limits")
 
 
+def _comparison_settlement_hold(src, pair, plan, cited):
+    """A cited same-window settlement conflict can prevent an otherwise profitable booking."""
+    if plan["allocations"] or src.brief["source_id"] not in cited:
+        return False
+    if not re.search(r"decision deadline[^.\n]*\bafter\b[^.\n]*\bcomparison[ -]window\b"
+                     r"[^.\n]*\bsettle(?:s|d|ment)?\b", src.brief["text"], re.I):
+        return False
+    if not re.search(r"\bsettl\w*\b", plan.get("rationale", ""), re.I):
+        return False
+    dates = {row["delivery_date"] for row in src.by_pair[pair]}
+    for other, deliveries in src.by_pair.items():
+        if other == pair or other[0] != pair[0] or not src.eligible(other):
+            continue
+        for row in deliveries:
+            outcome = src.selected[row["delivery_id"]]["outcome"]
+            if (row["delivery_date"] in dates and outcome and outcome["report_id"] in cited
+                    and outcome["count"] is None
+                    and (outcome.get("settles_on") or "") > src.request["decision_deadline"]):
+                return True
+    return False
+
+
 def verify_decision(v, src, plan, facts, cited, covered, bundle, simple):
     req = src.request
     budget = number(req["budget_usd"])
@@ -451,6 +473,9 @@ def verify_decision(v, src, plan, facts, cited, covered, bundle, simple):
             room = cap is None or local[p[0]] < number(cap)
             better = any((room or p[0] == other[0]) and facts[other]["efficiency"] < f["efficiency"]
                          for other in funded if other in facts and facts[other]["eligible"])
+            if room and balance > 0 and _comparison_settlement_hold(src, p, plan, cited):
+                v.review(f"{p[0]}/{p[1]} held for comparison-window settlement after the booking deadline")
+                continue
             v.check(not ((room and balance > 0) or better), "decision",
                     f"{p[0]}/{p[1]} offers a better use for available spend")
         v.tested.append("marginal exchange against eligible alternatives")
@@ -582,6 +607,7 @@ def verify_readout(v, src, rows, finding, *, calculated=False):
     if not rows or not finding:
         return
     assignments = {r["delivery_id"]: r["arm_id"] for r in rows}
+    refills = {r["delivery_id"] for r in rows if re.match(r"refill\b", r["assignment_method"], re.I)}
     if not calculated and not re.search(r"\bdelivery_\d+", finding):
         v.review("Arm-level prose needs independent numerical review")
         return
@@ -602,9 +628,16 @@ def verify_readout(v, src, rows, finding, *, calculated=False):
                 v.review("Readout pooling differs from local cohort")
                 continue
             f = reconstruct(src, pair)
-            count = re.match(r"(\d+) qualifying", detail)
-            outcome = (count and int(count[1]) == f["count"] if f["count"] is not None
-                       else f"qualifying count {f['primary_status']}" in detail)
+            reported_only = not src.eligible(pair) or bool(refills.intersection(ids))
+            if f["count"] is None:
+                label = "reported" if reported_only else "qualifying"
+                outcome = detail.startswith(f"{label} count {f['primary_status']},")
+            else:
+                label = "reported outcomes within this delivery only" if reported_only else "qualifying"
+                count = re.match(r"(\d+) ([^,]+),", detail)
+                outcome = count and int(count[1]) == f["count"]
+                if count:
+                    v.check(count[2] == label, "reasoning", f"{arm} {listed} outcome label must be {label}")
             v.check(number(spend) == f["spend"] and outcome, "reasoning", f"{arm} spend or outcomes mismatch")
             primary = re.search(r"\b" + re.escape(src.request["objective"]) + r" (-?\d+(?:\.\d+)?) ", detail)
             v.check((primary and near(float(primary[1]), f["primary"])) if f["primary"] is not None

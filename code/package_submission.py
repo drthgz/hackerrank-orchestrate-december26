@@ -32,7 +32,7 @@ REQUIRED_SOURCES = {
     "optimizer.py", "runtime.py", "evaluation/__init__.py", "evaluation/main.py",
     "evaluation/audit.py", "evaluation/sources.py",
 }
-OPTIONAL_SOURCES = {"evaluation/judge.py"}
+OPTIONAL_SOURCES = {"evaluation/judge.py", "replay_finalize.py"}
 SOURCE_NAME = re.compile(r"(?:evaluation/)?[a-zA-Z_][a-zA-Z_0-9]*\.py")
 CASE_ID = re.compile(r"case_[0-9]+")
 VERDICT_ROW = re.compile(r"^\| (case_[0-9]+) \| (PASS|REVIEW|FAIL) \| .+", re.MULTILINE)
@@ -104,6 +104,16 @@ def verify_run(run, dataset, output):
         "requests": requests, "settings": manifest["settings"], "versions": manifest["versions"],
     })
     require(manifest.get("fingerprint") == fingerprint, "Run fingerprint does not match its metadata.")
+    if manifest.get("execution_method") == "verified_decision_replay":
+        settings = manifest["settings"]
+        parents = settings.get("source_runs")
+        require(manifest.get("api_disabled") is True and settings.get("api_disabled") is True
+                and settings.get("execution_method") == "verified_decision_replay"
+                and isinstance(parents, list) and bool(parents)
+                and all(isinstance(parent, dict) and isinstance(parent.get("path"), str)
+                        and type(parent.get("selected_count")) is int and parent["selected_count"] >= 0 for parent in parents)
+                and sum(parent["selected_count"] for parent in parents) == CASE_COUNT,
+                "Recorded-decision run lacks complete declared source provenance.")
     raw_csv = output.read_bytes()
     require(sha256(raw_csv).hexdigest() == manifest.get("output_sha256"),
             "The supplied output CSV checksum differs from the selected run.")
@@ -172,6 +182,22 @@ def reproduction_readme(captured, settings):
 
     title, _, body = captured.decode("utf-8").partition("\n")
     section = f"## Reproduce the packaged run\n\n{setup}\n\n```bash\n{shlex.join(command)}\n```\n\n"
+    if settings.get("execution_method") == "verified_decision_replay":
+        require(settings.get("api_disabled") is True, "Recorded-decision finalization must disable new API calls.")
+        section = (
+            "## How this output was finalized\n\n"
+            "The output was rebuilt through the solution from previously recorded, paid model decisions. "
+            "The finalizer verified the original requests, source-data hashes, checkpoint and trace digests, "
+            "then recomputed metrics, constraints and output records with the corrected code. "
+            "It retained the actual model responses, observations, source provenance and failed-attempt history. "
+            "It made no additional API calls and did not read or patch CSV rows. "
+            "The usage report includes all actual calls in the contributing run ledgers, including retries "
+            "and unknown-charge reservations. Cached semantic opinions remain identified as cached; "
+            "the independent source audit was run again on every final plan.\n\n"
+            "## Generate fresh predictions\n\n"
+            + setup + " This command makes a new paid run; model responses can differ from the recorded decisions.\n\n"
+            + f"```bash\n{shlex.join(command)}\n```\n\n"
+        )
     result = (title + "\n\n" + section + body.lstrip("\n")).encode("utf-8")
     safe_text(result)
     return result
@@ -193,6 +219,15 @@ def verify_trace(run, request, row, manifest):
     require(trace.get("case_id") == cid and trace.get("request") == request and trace.get("run_status") == "complete"
             and trace.get("case_fingerprint") == fingerprint and trace.get("mode") == manifest["settings"]["mode"],
             f"Trace for {cid} differs from the selected run.")
+    if manifest.get("execution_method") == "verified_decision_replay":
+        provenance = trace.get("provenance", {})
+        review = trace.get("semantic_review", {})
+        require(provenance.get("source_run") in {parent["path"] for parent in manifest["settings"]["source_runs"]}
+                and all(isinstance(provenance.get(key), str) and re.fullmatch(r"[a-f0-9]{64}", provenance[key])
+                        for key in ("source_trace_sha256", "source_plan_digest", "source_case_fingerprint", "source_run_fingerprint"))
+                and review.get("cached") is True
+                and review.get("reviewed_plan_digest") == provenance["source_plan_digest"],
+                f"Recorded decision or cached review provenance is incomplete for {cid}.")
     plan = trace["plan"]
     require(trace.get("plan_digest") == digest(plan) == digest(value["plan"]) and not validate_plan(plan, request),
             f"Invalid or mismatched plan digest for {cid}.")

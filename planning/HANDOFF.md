@@ -1,10 +1,10 @@
-# Current checkpoint — 2026-12-13 07:42 UTC
+# Final handoff — 2026-12-13 10:04 UTC
 
-Old scored v6 is STOPPED. User launched the corrected cumulative-budget v7 workflow. Inspect `code/runs/final-approved40-v7/state.json` and STATUS.md first. Validation completed 6/6 with zero hard failures; full v7 is now running with a $35.26 ceiling. Do not relaunch the old v6 command or edit frozen runtime/launcher source.
+User declined all further paid API calls. All 500 cases are finalized offline from verified actual model decisions, with fresh calculations and independent checks. Root output.csv and code.zip are ready. Source run: code/runs/submission-final-v8. No CSV rows were edited. Only generic comparison count labels changed in three old readouts. 166 core and five launcher tests passed; final audit 3 PASS / 497 REVIEW / 0 FAIL.
 
-User authorization is **$40 aggregate**, including stopped v6, new validation and replacement. Old conservative debit is $4.524416705, leaving at most $35.47 before validation. New validation cost $0.214519570; replacement cap $35.26. Maximum combined conservative debit is $39.998936275. The wrapper preserves that cap on resume. Use `python3 -B planning/run_final.py --resume` only after a stopped workflow; no new allowance is implied.
+Conservative full-work debit is $24.359770885 under the original $40 authorization. No $45/$50 increase was approved. No API calls or upload may be made without a new explicit instruction.
 
-All 149 core and five launcher tests pass; all 131 inputs remain unchanged. Generic v7 citation/scope/single-quote/literal-reference fixes are applied, not just staged. New full path is `code/runs/scored-reviewed-v7`. No final output or archives selected; no upload authorized. Deadline12:30UTC/06:30Central. Current native development trace still needs a completed export or honest missing-export record.
+Remaining operational step: finish this session, collect any supported completed coding export, and rebuild chat_transcript.zip using TRANSCRIPT_FINALIZATION.md. The prepared archive is provisional; native exports were unavailable. Do not invent exports or copy unrelated history. User wants interview preparation now; see INTERVIEW_PREP.md and SUBMISSION_READY.md.
 
 # Resume handoff
 

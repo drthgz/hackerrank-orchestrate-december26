@@ -1,9 +1,16 @@
-# Final scored-run usage not selected
+# Token usage and cost analysis
 
-No selected final 500-case API run has generated the submission output. Actual diagnostic usage remains in each run's ledger and report:
+This run covered 500 requests.
 
-- Live smoke: one model call, 48 tokens, approximately $0.000010; zero campaign cases.
-- First Luna sample pilot: four attempted cases, 42 model calls, 267933 tokens, estimated $0.02516148, three completed cases and no published CSV.
-- Offline 500-case baseline: zero model calls and zero API tokens/cost; not a submission-ready agent result.
+| Provider | Model | Model attempts | Calls with token counts | Input tokens | Cached reads | Cache writes | Output tokens | Reasoning tokens included in output | Estimated cost |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| OpenAI Responses | `gpt-6-luna` | 3,642 | 3,637 | 21,343,272 | 16,665,336 | 4,526,200 | 2,139,388 | 981,244 | $1.817296 |
+| OpenAI Responses | `gpt-6.2-sol` | 1,285 | 1,285 | 8,848,010 | 4,029,479 | 4,724,924 | 531,196 | 145,538 | $17.714432 |
 
-Regenerate this file from the same final run that produces the submitted CSV, with provider/model breakdowns, actual attempted paid calls and retries, token counts, cost rates and exact per-request denominator. Keep development-agent usage and earlier experiments separate.
+- Responses reported 32,861,866 tokens in total.
+- Observed use averaged 65,723.73 tokens per request.
+- Recorded usage cost an estimated $19.531728 in total.
+- Estimated cost averaged $0.039063 per request.
+- Model attempts with uncertain or unpriced billing totaled 5. Reservations held for those attempts totaled $0.089107.
+- Recorded model attempt outcomes were completed 4,922, transport error 5.
+- Cost estimates use recorded usage and standard or configured rates. [OpenAI pricing](https://developers.openai.com/api/docs/pricing).

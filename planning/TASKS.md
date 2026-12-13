@@ -61,3 +61,7 @@ Automatically delegated: source inventory/retrieval, numeric engine, creative ad
 All 145 local tests pass. Representative v5 completed 13/14 cases and preserved the remaining failure. The quote-slot composition fix is implemented; focused v6 is running before the full-run quality gate. Independent audit failures now override semantic opinions, and all completed trials require a model interpretation. The packager has eight tests and generates the exact selected reproduction command. No full-run spending or upload is authorized. See STATUS.md for current measurements and FULL_RUN_PLAN.md for the proposed launch configuration.
 
 The full-run and packaging modules are ready for automatic delegation after approval. Lead retains responsibility for interpreting failures, choosing the final artifacts, and explaining uncertainty. Read-only native review can continue while immutable API source is frozen; no concurrent writes to the same module are allowed.
+
+## Final milestone overrides — complete
+
+T19:500/500 finalized from verified actual model decisions, with zero new paid calls after the stop instruction. T20:code.zip/output.csv complete and verified; chat_transcript.zip prepared provisionally pending closure/export. T21:interview guide, real examples, final handoff and transcript-finalization procedure complete; native export limitation explicit. T22:upload/final submission remains unauthorized. Earlier table statuses are historical. Final authority:STATUS.md and SUBMISSION_READY.md.

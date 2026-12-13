@@ -187,7 +187,11 @@ class CreativeInspector:
                             raise ValueError("invalid requested video window")
                         start = item.get("start_ms", item.get("segment_start_ms"))
                         end = item.get("end_ms", item.get("segment_end_ms"))
-                        if type(start) is not int or type(end) is not int or start < 0 or end <= start or start > last or end > duration * 1000 + 1:
+                        # Reported segment ends can round past the container's
+                        # duration by part of one frame. Keep the recorded bound
+                        # as provenance; actual seeks below are capped at last.
+                        tolerance_ms = math.ceil(1000 / fps)
+                        if type(start) is not int or type(end) is not int or start < 0 or end <= start or start > last or end > duration * 1000 + tolerance_ms:
                             raise ValueError("invalid requested video window")
                         ids = item.get("source_ids", [])
                         if not isinstance(ids, list) or any(not isinstance(x, str) or not x for x in ids):
@@ -197,6 +201,8 @@ class CreativeInspector:
                         if not ids or any(not isinstance(x, str) or not x for x in ids):
                             raise ValueError("invalid requested window sources")
                         explicit.append((start, end, list(dict.fromkeys(ids))))
+                        if end > duration * 1000:
+                            result["limitations"].append(f"Reported window end {end} ms exceeds decoded duration by less than one frame; seek samples are capped at {last} ms while source bounds are preserved.")
                     relevant = []
                     for start, end, _ in explicit:
                         relevant.extend((min(last, start), min(last, (start + end) // 2), min(last, end)))

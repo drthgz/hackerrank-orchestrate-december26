@@ -204,6 +204,7 @@ class MeasurementPolicy(unittest.TestCase):
         a,p = run(b)
         self.assertEqual(amounts(p), {('ad_1','A'):100})
         self.assertFalse(a['pooled_groups'])
+        self.assertIn('18 reported outcomes within this delivery only', a['comparisons'][0]['finding'])
 
 
 class SpendingPolicy(unittest.TestCase):
@@ -358,6 +359,24 @@ class SpendingPolicy(unittest.TestCase):
 
 @unittest.skipUnless(DATA.is_dir(), 'Regression needs the published inputs.')
 class PublishedRegression(unittest.TestCase):
+    def test_refill_preserves_delivery_numbers_without_claiming_unique_orders(self):
+        request = next(r for r in load_requests(DATA/'marketing_requests.csv') if r['case_id'] == 'case_596')
+        bundle = EvidenceStore(DATA).bundle(request)
+        for assigned in (True, False):
+            with self.subTest(refill_designated=assigned):
+                if not assigned:
+                    # Even without the explicit refill label the scope is ineligible.
+                    row = next(r for r in bundle['comparisons'] if r['delivery_id'] == 'delivery_579')
+                    row['assignment_method'] = 'Separate recruitment outside the eligible roster.'
+                analysis, plan = run(bundle)
+                text = analysis['comparisons'][0]['finding']
+                self.assertIn('80 qualifying, cost_per_outcome 7.28 USD', text)
+                self.assertIn('40 qualifying, cost_per_outcome 8.74 USD', text)
+                self.assertIn('128 reported outcomes within this delivery only, cost_per_outcome 1.82 USD', text)
+                self.assertNotIn('128 qualifying', text)
+                self.assertIn('32/336 = 9.52%', text)
+                self.assertEqual(amounts(plan), {('ad_41', 'scope_162'):160})
+
     def test_scope_eligibility_within_same_market(self):
         requests = load_requests(DATA/'marketing_requests.csv')
         request = next(r for r in requests if r['case_id'] == 'case_52')

@@ -349,6 +349,38 @@ class SemanticReviewTest(unittest.TestCase):
         self.assertIn("Do not demand an estimate for unspecified fees", policy)
         self.assertNotIn("case_34", policy)
 
+    def test_catalog_and_scope_coverage_distinguish_omissions_from_false_claims(self):
+        trace = self.trace("case_572", "The case tools did not return the proposed ad_184 variant.")
+        trace["retrieved_sources"].extend(["ad_131", "delivery_2315", "scope_1337"])
+        self.reply = answer(verdict="REVIEW", findings=[finding(
+            "Optional step-first alternative", "The wider catalog also contains a step-first variant.",
+            "ad_184", severity="REVIEW")])
+        self.assertEqual(self.review(trace)["semantic_verdict"], "REVIEW")
+        policy = " ".join(self.calls[-1]["input"][0]["content"].split())
+        self.assertIn("Use REVIEW for optional catalog coverage gaps", policy)
+        self.assertIn("requested variants and all actual assignments", policy)
+        self.assertIn("ad_184", self.packet["records"])
+        self.assertNotIn("ad_184", self.packet["agent"]["retrieved_ids"])
+        self.assertNotIn("case_572", policy)
+        trace["plan"]["rationale"] = "The catalog has no ad_184."
+        self.reply = answer(verdict="FAIL", findings=[finding(
+            trace["plan"]["rationale"], "The catalog includes the variant.", "ad_184")])
+        self.assertEqual(self.review(trace)["semantic_verdict"], "FAIL")
+
+        trace = self.trace("case_242", "Exclude the ineligible Texas scope.")
+        self.reply = answer()
+        self.review(trace)
+        policy = " ".join(self.calls[-1]["input"][0]["content"].split())
+        self.assertIn("omission of its metrics alone is not a failure", policy)
+        self.assertIn("unless the request or a recorded comparison requires them", policy)
+        self.assertNotIn("case_242", policy)
+        self.assertEqual(self.packet["records"]["scope_1189"]["eligible"], 0)
+        trace["plan"]["rationale"] = "Texas recorded 500 confirmed orders."
+        self.reply = answer(verdict="FAIL", findings=[finding(
+            trace["plan"]["rationale"], "The delivery reports 175.", "delivery_2112", "outcome-report_4437")])
+        self.assertEqual(self.review(trace)["semantic_verdict"], "FAIL")
+        self.assertEqual(self.packet["records"]["outcome-report_4437"]["count"], 175)
+
     def test_supported_scope_error_and_missing_completed_contrast_remain_failures(self):
         trace = self.trace("case_642", "The English control ran in an ineligible US Pacific market.")
         self.reply = answer(verdict="FAIL", findings=[finding(

@@ -11,7 +11,7 @@ from .audit import Verdict, audit_case, number, quoted_test_terms, reconstruct, 
 from .sources import Archive, Snapshot
 
 
-PROMPT_VERSION = "semantic-review-v3"
+PROMPT_VERSION = "semantic-review-v4"
 CHECKS = ("sources", "metrics", "decision", "comparisons", "creative", "request")
 
 
@@ -47,7 +47,11 @@ sources: Respect as_of, market, audience, language and placement. Read exact sig
 conditions, measurement definitions and revisions. An eligibility flag establishes the decision
 only. Do not infer its reason from a narrower age range or another difference without support.
 Records are available to you. Only retrieved_ids were retrieved by the agent. Check whether
-the plan cites support for each material claim. Later operational exports do not supersede a
+the plan cites support for each material claim. The audit catalog can include unassigned variants
+outside the agent's delivery-scoped tools. A qualified statement about what those tools returned
+does not deny the existence of a catalog record. Use REVIEW for optional catalog coverage gaps.
+Still check claims about the catalog itself, requested variants and all actual assignments.
+Later operational exports do not supersede a
 required signed reconciliation. A revision replaces the old count, never deduct it again.
 metrics: Check numbers in prose and structured fields, ranks, denominators, units and directions.
 Use qualifying outcomes, not funnel counts. A populated snapshot with null settles_on is confirmed
@@ -57,6 +61,10 @@ Use partial_window for explicitly incomplete coverage and projected for forecast
 limits before rounding. A pending rate can have null value and a definite meets_limit only when
 authorized bounds prove it. Verify pooling by assignment and compatible windows, then divide sums.
 Distinguish net contribution from net per historical dollar. Allow ordinary two-decimal display.
+Require metrics for decision-relevant placements and completed comparison arms. When a placement
+is excluded solely by scope eligibility and no performance claim relies on it, omission of its
+metrics alone is not a failure unless the request or a recorded comparison requires them.
+For an overlapping refill, distinguish delivery-reported counts from verified unique outcomes.
 decision: Budget and caps cover new spend. Never deduct historical spend again. Check capacity,
 effective signed quotes, scope, ad and shared caps. Check competing indivisible options for overlap,
 whole-outcome rounding, positive value if required, and projected local and combined limits using

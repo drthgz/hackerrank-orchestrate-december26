@@ -254,6 +254,23 @@ class CreativeTests(unittest.TestCase):
     def test_opening_second_trigger(self):
         _case_opening_second_trigger(self.path)
 
+    def test_rounded_segment_end_keeps_provenance_and_caps_actual_seeks(self):
+        root = self.path / 'dataset'; root.mkdir()
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=32x32:r=10:d=2',
+                        '-c:v', 'mpeg4', str(root / 'v.mp4')], check=True)
+        inspector = CreativeInspector(root, self.path / 'cache', Client())
+        ad = {'ad_id': 'ad_1', 'media_path': 'v.mp4'}
+        window = {'start_ms': 1500, 'end_ms': 2050, 'source_id': 'segment-rounded'}
+        result = inspector.inspect(ad, {}, windows_ms=[window])
+        self.assertTrue(result['inspected'], result['limitations'])
+        self.assertTrue(result['observations'])
+        self.assertLessEqual(max(result['assets'][0]['sample_timestamps_ms']), 1900)
+        self.assertTrue(all(o['requested_windows_ms'][0]['end_ms'] == 2050 for o in result['observations']))
+        self.assertTrue(any('source bounds are preserved' in s for s in result['limitations']))
+        invalid = inspector.inspect(ad, {}, windows_ms=[{**window, 'end_ms': 2150}])
+        self.assertFalse(invalid['inspected'])
+        self.assertFalse(invalid['observations'])
+
 
 if __name__ == '__main__':
     unittest.main()

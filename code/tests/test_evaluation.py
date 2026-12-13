@@ -76,6 +76,45 @@ class AuditTest(unittest.TestCase):
             plan["unallocated_budget_usd"] += 3
         self.assertIn("better use", str(self.check("case_05", underuse, simple=True)["findings"]["decision"]))
 
+    def test_settlement_hold_requires_cited_same_window_conflict(self):
+        original = self.source("case_619")
+        hold = dict(allocations=[], unallocated_budget_usd=160,
+                    rationale="Hold until comparison-window orders settle after the booking deadline.")
+
+        def audit(src, plan=hold, omit=None):
+            facts = {p: reconstruct(src, p) for p in src.by_pair}
+            v = Verdict("fixture")
+            verify_decision(v, src, plan, facts, set(src.records) - {omit}, set(facts), False, True)
+            return v.result()
+
+        result = audit(original)
+        self.assertEqual(result["verdict"], "REVIEW", result)
+        self.assertIn("comparison-window settlement", str(result["unchecked"]))
+        for source in ("outcome-report_2737", "campaign_18"):
+            self.assertIn("better use", str(audit(original, omit=source)["findings"]["decision"]))
+        for mutation in ("brief", "date", "deadline", "count", "reason"):
+            with self.subTest(mutation=mutation):
+                src, plan = deepcopy(original), deepcopy(hold)
+                if mutation == "brief":
+                    src.brief["text"] = "Decision deadline within four days."
+                elif mutation == "date":
+                    src.deliveries["delivery_1300"]["delivery_date"] = "2026-06-19"
+                elif mutation == "deadline":
+                    src.request["decision_deadline"] = "2026-07-06"
+                elif mutation == "count":
+                    src.selected["delivery_1300"]["outcome"]["count"] = 0
+                else:
+                    plan["rationale"] = "Hold all funds."
+                self.assertIn("better use", str(audit(src, plan)["findings"]["decision"]))
+
+        wrong_cash = dict(hold, unallocated_budget_usd=159)
+        self.assertIn("reconcile", str(audit(original, wrong_cash)["findings"]["decision"]))
+        for ad, amount, error in [("ad_81", 80, "lacks qualifying"), ("ad_82", 81, "ad cap"),
+                                  ("ad_82", 40, "better use")]:
+            allocation = dict(scope={"scope_id": "scope_647"}, ad_variant_id=ad, allocation_usd=amount)
+            plan = dict(hold, allocations=[allocation], unallocated_budget_usd=160-amount)
+            self.assertIn(error, str(audit(original, plan)["findings"]["decision"]))
+
     def test_metric_mutations(self):
         def corrupt(p):
             p["decision_metrics"][0]["primary"]["value"] = 7
@@ -192,6 +231,34 @@ class AuditTest(unittest.TestCase):
         for prefix in ("Summary", first, first + " " + first, readout.replace("$72", "$73")):
             with self.subTest(prefix=prefix):
                 self.assertEqual(check(prefix, prefix + " Interpretation: " + readout)["verdict"], "FAIL")
+
+    def test_separate_refill_readout_checks_assignment_label_and_arithmetic(self):
+        src = self.source("case_596")
+        text = ("arm_01 ad_41 (delivery_577) spent $582.48 for 80 qualifying, cost_per_outcome 7.28 USD. "
+                "eligible_fold8_return_rate 48/552 = 8.7% (pass against <= 10%). "
+                "arm_02 ad_156 (delivery_578) spent $349.44 for 40 qualifying, cost_per_outcome 8.74 USD. "
+                "eligible_fold8_return_rate 48/600 = 8% (pass against <= 10%). "
+                "ad_156 (delivery_579) spent $233.04 for 128 reported outcomes within this delivery only, "
+                "cost_per_outcome 1.82 USD. eligible_fold8_return_rate 32/336 = 9.52% (pass against <= 10%).")
+
+        def audit(readout):
+            comp = dict(comparison_id="ab-test_596", status="analyzed", arms=["arm_01", "arm_02"],
+                        varied=["caption"], held_fixed=["offer"], calculated_finding=readout,
+                        finding=readout + " Interpretation: Keep the refill separate.")
+            v = Verdict("fixture")
+            verify_comparisons(v, src, dict(comparisons=[comp]), {"ab-test_596"})
+            return v.result()
+
+        self.assertEqual(audit(text)["verdict"], "REVIEW")
+        for old, new, error in [("128 reported", "129 reported", "spend or outcomes"),
+                                ("reported outcomes within this delivery only", "qualifying", "outcome label"),
+                                ("$233.04", "$233.05", "spend or outcomes"),
+                                ("1.82 USD", "1.88 USD", "primary readout"),
+                                ("32/336", "32/335", "secondary readout"),
+                                ("arm_02 ad_156", "arm_01 ad_156", "Wrong arm assignment")]:
+            with self.subTest(mutation=new):
+                result = audit(text.replace(old, new))
+                self.assertIn(error, str(result["findings"]["reasoning"]))
 
     def test_unspecified_setup_fee_is_distinct_from_published_zero(self):
         terms = quoted_test_terms(self.source("case_636"))

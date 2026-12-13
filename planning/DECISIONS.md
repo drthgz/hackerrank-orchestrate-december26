@@ -20,3 +20,7 @@ No API spending ceiling was supplied. Minimal smoke/cost-estimation pilots only;
 
 ## D07 — Preserve truthful finalization
 Scored usage/evaluation placeholders remain marked incomplete until the actual final run. Current coding session has no matching local rollout; finish then export through supported surface. Do not copy unrelated local sessions or describe active traces as finished.
+
+## Final recovery after budget stop
+
+The user prohibited further paid calls. Reusing final-plan checkpoints silently after source changes was rejected. Instead, a generic offline finalizer verifies the original strategy and data hashes, trace/checkpoint digests and provider response/usage IDs, selects actual successful model decisions, then reruns the current numerical engine and composer for every case. It permits only a proven generic comparison-label correction; any changed strategy, metric, allocation or rationale blocks publication. A new independent source audit checks all500. This preserves actual agent work without copying expected answers, editing CSV rows or claiming fresh model review. Provenance and cached-review limits are included in the archive.
